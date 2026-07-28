@@ -933,63 +933,26 @@ app.post('/api-proxy', async (req, res) => {
 
 app.post('/api/auth/register', async (req, res) => {
   const { name, email, password, phone, role, location, specialization, fee, image, cottageCategory, cottageAddress, cottageCapacity, otp, emailCode, firebaseToken, bio, credentials, portfolioImages, govIdType, govIdNumber, govIdImage, transactionId } = req.body;
-  if (!name || !email || !password || !phone) {
-    return res.status(400).json({ error: 'Bad Request', message: 'Name, email, password, and mobile number are required.' });
+  if (!name || !email || !password) {
+    return res.status(400).json({ error: 'Bad Request', message: 'Name, email, and password are required.' });
   }
 
   try {
     const existing = await dbGet("SELECT * FROM users WHERE email = ?", [email]);
     if (existing) {
-      return res.status(400).json({ error: 'Bad Request', message: 'Email address already registered.' });
+      return res.status(400).json({ error: 'Bad Request', message: 'Email address is already registered. Please sign in.' });
     }
 
-    const cleanPhone = normalizePhone(phone);
-    if (!cleanPhone || cleanPhone.length < 10) {
-      return res.status(400).json({ error: 'Bad Request', message: 'A valid 10-digit mobile number is required.' });
-    }
-    const existingPhone = await dbGet("SELECT * FROM users WHERE phone = ? OR phone LIKE ?", [cleanPhone, '%' + cleanPhone]);
-    if (existingPhone) {
-      return res.status(400).json({ error: 'Bad Request', message: 'Mobile number already registered.' });
+    let cleanPhone = null;
+    if (phone && phone.trim().length >= 10) {
+      cleanPhone = normalizePhone(phone);
+      const existingPhone = await dbGet("SELECT * FROM users WHERE phone = ? OR phone LIKE ?", [cleanPhone, '%' + cleanPhone]);
+      if (existingPhone) {
+        return res.status(400).json({ error: 'Bad Request', message: 'Mobile number already registered.' });
+      }
     }
 
     let targetRole = role || 'user';
-
-    // Enforce email/phone verification for all registration roles
-    if (firebaseToken) {
-      // Verify via secure Firebase ID Token
-      try {
-        const decoded = await verifyFirebaseIdToken(firebaseToken);
-        const decodedPhone = decoded.phone_number;
-        if (!decodedPhone) {
-          return res.status(400).json({ error: 'Verification Failed', message: 'Token does not contain a verified mobile number.' });
-        }
-        const cleanDecodedPhone = normalizePhone(decodedPhone);
-        if (cleanDecodedPhone !== cleanPhone) {
-          return res.status(400).json({ error: 'Verification Failed', message: 'The verified phone number does not match your inputted mobile coordinates.' });
-        }
-      } catch (err) {
-        return res.status(400).json({ error: 'Verification Failed', message: err.message || 'Firebase phone authentication token validation failed.' });
-      }
-    } else if (emailCode) {
-      // Verify via Email OTP (Cost-Free!)
-      const record = otpStore[email];
-      if (!record || record.code !== emailCode || record.expiresAt < Date.now()) {
-        return res.status(400).json({ error: 'Verification Failed', message: 'Invalid or expired Email verification code.' });
-      }
-      delete otpStore[email];
-    } else if (otp) {
-      // Verify via Phone SMS OTP
-      if (!cleanPhone || cleanPhone.length < 10) {
-        return res.status(400).json({ error: 'Bad Request', message: 'A valid 10-digit mobile number is required for registration.' });
-      }
-      const record = otpStore[cleanPhone];
-      if (!record || record.code !== otp || record.expiresAt < Date.now()) {
-        return res.status(400).json({ error: 'Verification Failed', message: 'Invalid or expired Phone SMS OTP.' });
-      }
-      delete otpStore[cleanPhone];
-    } else {
-      return res.status(400).json({ error: 'Bad Request', message: 'Please provide either the Email verification code, Phone SMS OTP, or a secure Firebase ID Token to complete registration.' });
-    }
 
     const userId = await generateNextUserId(role);
     const passwordHash = await bcrypt.hash(password, 10);
