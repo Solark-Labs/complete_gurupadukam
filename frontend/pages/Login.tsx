@@ -38,6 +38,11 @@ export const Login: React.FC = () => {
   const [emailOtpCode, setEmailOtpCode] = useState('');
   const [emailOtpSending, setEmailOtpSending] = useState(false);
 
+  // Registration Email OTP States
+  const [regEmailOtpSent, setRegEmailOtpSent] = useState(false);
+  const [regEmailOtpCode, setRegEmailOtpCode] = useState('');
+  const [regEmailOtpSending, setRegEmailOtpSending] = useState(false);
+
   // OTP Resend Countdown Timer (in seconds)
   const [resendTimer, setResendTimer] = useState<number>(0);
 
@@ -304,10 +309,50 @@ export const Login: React.FC = () => {
     if (success) navigate(from);
   };
 
+  const handleSendRegEmailOtp = async () => {
+    if (!regEmail || !regEmail.includes('@')) {
+      setLocalError(language === 'te' ? 'దయచేసి చెల్లుబాటు అయ్యే ఈమెయిల్ చిరునామాను నమోదు చేయండి.' : 'Please enter a valid email address.');
+      return;
+    }
+    setRegEmailOtpSending(true);
+    setLocalError(null);
+    setLocalSuccess(null);
+    try {
+      const res = await fetch('/api/auth/email-login/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: regEmail, purpose: 'register' })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setRegEmailOtpSent(true);
+        setResendTimer(30);
+        if (data.debugCode) {
+          setSimulatedCode(data.debugCode);
+        }
+        setLocalSuccess(language === 'te' ? 'రిజిస్ట్రేషన్ OTP కోడ్ ఈమెయిల్‌కు పంపబడింది! ఈమెయిల్ చెక్ చేయండి.' : 'Registration OTP sent! Please check your email inbox.');
+      } else {
+        setLocalError(data.message || 'Failed to send registration code.');
+      }
+    } catch (err) {
+      setLocalError('Unable to connect to server.');
+    } finally {
+      setRegEmailOtpSending(false);
+    }
+  };
+
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!regName || !regEmail || !regPassword) {
       setLocalError(language === 'te' ? 'దయచేసి మీ పేరు, ఈమెయిల్ మరియు పాస్‌వర్డ్ నమోదు చేయండి.' : 'Please enter your full name, email address, and password.');
+      return;
+    }
+    if (!regEmailOtpSent) {
+      setLocalError(language === 'te' ? 'దయచేసి నమోదు చేయడానికి మొదట "కోడ్ పొందండి" బటన్‌ను క్లిక్ చేసి OTP కోడ్‌ను పొందండి.' : 'Please click "Get Code" first to receive your Email OTP verification code.');
+      return;
+    }
+    if (!regEmailOtpCode) {
+      setLocalError(language === 'te' ? 'దయచేసి ఈమెయిల్‌కు వచ్చిన 6 అంకెల OTP కోడ్‌ను నమోదు చేయండి.' : 'Please enter the 6-digit Email OTP code sent to your email.');
       return;
     }
     setLocalError(null);
@@ -325,7 +370,14 @@ export const Login: React.FC = () => {
       regPhone,
       roleCode,
       regLocation,
-      regSpecialization
+      regSpecialization,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      regEmailOtpCode
     );
 
     if (res && res.success) {
@@ -847,22 +899,55 @@ export const Login: React.FC = () => {
                     <label className="block text-xs font-medium text-gold-pale mb-1">
                       {t('emailAddr')} *:
                     </label>
-                    <div className="relative">
-                      <Mail className="absolute left-3 top-3 w-4 h-4 text-gold" />
+                    <div className="relative flex items-center">
+                      <Mail className="absolute left-3 w-4 h-4 text-gold" />
                       <input
                         type="email"
                         required
                         value={regEmail}
                         onChange={(e) => setRegEmail(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2.5 border border-gold/25 rounded-xl bg-white/5 text-gold-pale text-sm focus:outline-none focus:border-gold placeholder-gold-pale/40"
+                        className="w-full pl-9 pr-28 py-2.5 border border-gold/25 rounded-xl bg-white/5 text-gold-pale text-sm focus:outline-none focus:border-gold placeholder-gold-pale/40"
                         placeholder="name@example.com"
                       />
+                      <button
+                        type="button"
+                        onClick={handleSendRegEmailOtp}
+                        disabled={regEmailOtpSending || isLoading || resendTimer > 0}
+                        className="absolute right-1.5 px-3 py-1.5 bg-maroon hover:bg-maroon-md text-gold text-xs font-bold rounded-lg transition-colors disabled:opacity-50"
+                      >
+                        {regEmailOtpSending 
+                          ? t('verifyingBtn') 
+                          : (resendTimer > 0 
+                              ? `${t('resendCodeBtn')} (${resendTimer}s)` 
+                              : (regEmailOtpSent ? t('resendCodeBtn') : t('getCodeBtn')))}
+                      </button>
                     </div>
                   </div>
                 </div>
 
-                {/* Row 2: Secret Password & Mobile Number */}
+                {/* Row 2: 6-Digit Email Verification Code & Secret Password */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-medium text-gold-pale mb-1">
+                      6-Digit Email OTP Code *:
+                    </label>
+                    <div className="relative">
+                      <Lock className="absolute left-3 top-3 w-4 h-4 text-gold" />
+                      <input
+                        type="text"
+                        required
+                        value={regEmailOtpCode}
+                        onChange={(e) => setRegEmailOtpCode(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2.5 border border-gold/25 rounded-xl bg-white/5 text-gold-pale text-sm text-center tracking-[0.4em] font-bold focus:outline-none focus:border-gold placeholder-gold-pale/40"
+                        placeholder="------"
+                        maxLength={6}
+                      />
+                    </div>
+                    <p className={`text-[11px] mt-1 font-semibold ${regEmailOtpSent ? 'text-emerald-400' : 'text-amber-400'}`}>
+                      {regEmailOtpSent ? t('emailCodeSentText') : 'Click "Get Code" above to receive Email OTP'}
+                    </p>
+                  </div>
+
                   <div>
                     <label className="block text-xs font-medium text-gold-pale mb-1">
                       {t('secretPass')} *:
@@ -876,22 +961,6 @@ export const Login: React.FC = () => {
                         onChange={(e) => setRegPassword(e.target.value)}
                         className="w-full pl-9 pr-3 py-2.5 border border-gold/25 rounded-xl bg-white/5 text-gold-pale text-sm focus:outline-none focus:border-gold placeholder-gold-pale/40"
                         placeholder="Create a password"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-gold-pale mb-1">
-                      {t('mobileNum')}:
-                    </label>
-                    <div className="relative">
-                      <Phone className="absolute left-3 top-3 w-4 h-4 text-gold" />
-                      <input
-                        type="tel"
-                        value={regPhone}
-                        onChange={(e) => setRegPhone(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2.5 border border-gold/25 rounded-xl bg-white/5 text-gold-pale text-sm focus:outline-none focus:border-gold placeholder-gold-pale/40"
-                        placeholder="10-digit mobile number"
                       />
                     </div>
                   </div>

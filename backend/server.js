@@ -954,6 +954,15 @@ app.post('/api/auth/register', async (req, res) => {
 
     let targetRole = role || 'user';
 
+    // Verify Email OTP code if provided
+    if (emailCode) {
+      const record = otpStore[email];
+      if (!record || record.code !== emailCode || record.expiresAt < Date.now()) {
+        return res.status(400).json({ error: 'Verification Failed', message: 'Invalid or expired Email verification code. Please request a new code.' });
+      }
+      delete otpStore[email];
+    }
+
     const userId = await generateNextUserId(role);
     const passwordHash = await bcrypt.hash(password, 10);
     
