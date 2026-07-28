@@ -1265,26 +1265,32 @@ async function handleGooglePayload(payload, res) {
 
 // Zero-Cost Email OTP Login/Register Endpoint
 app.post('/api/auth/email-login/send', async (req, res) => {
-  const { email } = req.body;
+  const { email, purpose } = req.body;
   if (!email || !email.includes('@')) {
     return res.status(400).json({ error: 'Bad Request', message: 'Valid email address required.' });
   }
 
   try {
     const user = await dbGet("SELECT * FROM users WHERE email = ?", [email]);
-    if (!user) {
-      return res.status(404).json({ error: 'Not Found', message: 'No account registered with this email address. Please register a new account first. ✦' });
-    }
-    if (user.role !== 'user') {
-      let roleLabel = 'Devotee';
-      if (user.role === 'purohit') roleLabel = 'Acharya';
-      else if (user.role === 'admin' || user.role === 'super_admin') roleLabel = 'Admin';
-      else if (user.role === 'cottage_partner') roleLabel = 'Artisan';
-      return res.status(400).json({
-        error: 'Invalid Portal Desk',
-        message: `Your account is registered as an ${roleLabel}. Please select the ${roleLabel} portal desk above and sign in with your secure password. ✦`,
-        role: user.role
-      });
+    if (purpose === 'register') {
+      if (user) {
+        return res.status(400).json({ error: 'Bad Request', message: 'Email address is already registered. Please sign in instead. ✦' });
+      }
+    } else {
+      if (!user) {
+        return res.status(404).json({ error: 'Not Found', message: 'No account registered with this email address. Please register a new account first. ✦' });
+      }
+      if (user.role !== 'user') {
+        let roleLabel = 'Devotee';
+        if (user.role === 'purohit') roleLabel = 'Acharya';
+        else if (user.role === 'admin' || user.role === 'super_admin') roleLabel = 'Admin';
+        else if (user.role === 'cottage_partner') roleLabel = 'Artisan';
+        return res.status(400).json({
+          error: 'Invalid Portal Desk',
+          message: `Your account is registered as an ${roleLabel}. Please select the ${roleLabel} portal desk above and sign in with your secure password. ✦`,
+          role: user.role
+        });
+      }
     }
   } catch (err) {
     return res.status(500).json({ error: 'Internal Error', message: err.message });
